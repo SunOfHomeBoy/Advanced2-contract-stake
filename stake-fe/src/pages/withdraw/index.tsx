@@ -1,15 +1,16 @@
 'use client'
 import { motion } from 'framer-motion';
-import { useStakeContract } from "../../hooks/useContract";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pid } from "../../utils";
-import { useAccount, useWalletClient } from "wagmi";
+import { useCallback, useState, useMemo } from "react";
+import { useAccount, useReadContract } from "wagmi";
 import { formatUnits, parseUnits } from "viem";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { waitForTransactionReceipt } from "viem/actions";
 import { toast } from "react-toastify";
 import { FiArrowUp, FiClock, FiInfo } from 'react-icons/fi';
-import { cn } from '../../utils/cn';
+
+import { Pid } from "@/utils";
+import { cn } from '@/utils/cn';
+import { contractConfig } from '@/utils/migrationHelpers';
+import { useStakeContractWagmi } from "@/hooks/useStakeContract";
 
 export type UserStakeData = {
   staked: string;
@@ -17,45 +18,59 @@ export type UserStakeData = {
   withdrawable: string;
 };
 
-const InitData: UserStakeData = {
-  staked: '0',
-  withdrawable: '0',
-  withdrawPending: '0'
-};
-
 const Withdraw = () => {
-  const stakeContract = useStakeContract();
+  // Migrated to Wagmi hooks
+  const { unstake, withdraw, isWaiting } = useStakeContractWagmi();
   const { address, isConnected } = useAccount();
   const [amount, setAmount] = useState('');
   const [unstakeLoading, setUnstakeLoading] = useState(false);
   const [withdrawLoading, setWithdrawLoading] = useState(false);
-  const { data } = useWalletClient();
-  const [userData, setUserData] = useState<UserStakeData>(InitData);
+
+  // Migrated: useReadContract for reading data
+  const { data: stakingBalance, refetch: refetchStaked } = useReadContract({
+    ...contractConfig,
+    functionName: 'stakingBalance',
+    args: [BigInt(Pid), address!],
+    query: {
+      enabled: isConnected && !!address
+    }
+  });
+
+  const { data: withdrawAmountData, refetch: refetchWithdraw } = useReadContract({
+    ...contractConfig,
+    functionName: 'withdrawAmount',
+    args: [BigInt(Pid), address!],
+    query: {
+      enabled: isConnected && !!address
+    }
+  });
+
+  // Derived state from Wagmi data
+  const userData: UserStakeData = useMemo(() => {
+    const staked = stakingBalance ? formatUnits(stakingBalance as bigint, 18) : '0';
+    let withdrawPending = '0';
+    let withdrawable = '0';
+
+    if (withdrawAmountData) {
+      const [requestAmount, pendingWithdrawAmount] = withdrawAmountData as [bigint, bigint];
+      const ava = Number(formatUnits(pendingWithdrawAmount, 18));
+      const total = Number(formatUnits(requestAmount, 18));
+      withdrawPending = (total - ava).toFixed(4);
+      withdrawable = ava.toString();
+    }
+
+    return { staked, withdrawPending, withdrawable };
+  }, [stakingBalance, withdrawAmountData]);
 
   const isWithdrawable = useMemo(() => Number(userData.withdrawable) > 0 && isConnected, [userData, isConnected]);
 
-  const getUserData = useCallback(async () => {
-    if (!stakeContract || !address) return;
-    const staked = await stakeContract.read.stakingBalance([Pid, address]);
-    // @ts-ignore
-    const [requestAmount, pendingWithdrawAmount] = await stakeContract.read.withdrawAmount([Pid, address]);
-    const ava = Number(formatUnits(pendingWithdrawAmount, 18));
-    const total = Number(formatUnits(requestAmount, 18));
-    setUserData({
-      staked: formatUnits(staked as bigint, 18),
-      withdrawPending: (total - ava).toFixed(4),
-      withdrawable: ava.toString()
-    });
-  }, [stakeContract, address]);
-
-  useEffect(() => {
-    if (stakeContract && address) {
-      getUserData();
-    }
-  }, [address, stakeContract, getUserData]);
+  const refreshData = () => {
+    refetchStaked();
+    refetchWithdraw();
+  };
 
   const handleUnStake = useCallback(async () => {
-    if (!stakeContract || !data) return;
+    if (!unstake) return;
     if (!amount || parseFloat(amount) <= 0) {
       toast.error('Please enter a valid amount');
       return;
@@ -66,36 +81,36 @@ const Withdraw = () => {
     }
     try {
       setUnstakeLoading(true);
-      const tx = await stakeContract.write.unstake([Pid, parseUnits(amount, 18)]);
-      console.log('stakeContract', stakeContract)
-      console.log('Pid', Pid)
-      await waitForTransactionReceipt(data, { hash: tx });
+      // Migrated: using unstake from hook
+      await unstake(parseUnits(amount, 18));
+      
       toast.success('Unstake successful!');
       setAmount('');
-      setUnstakeLoading(false);
-      getUserData();
+      refreshData();
     } catch (error) {
-      setUnstakeLoading(false);
+      console.error('Unstake failed:', error);
       toast.error('Transaction failed. Please try again.');
-      console.log(error, 'stake-error');
+    } finally {
+      setUnstakeLoading(false);
     }
-  }, [stakeContract, data, amount, userData.staked, getUserData]);
+  }, [unstake, amount, userData.staked, refetchStaked, refetchWithdraw]);
 
   const handleWithdraw = useCallback(async () => {
-    if (!stakeContract || !data) return;
+    if (!withdraw) return;
     try {
       setWithdrawLoading(true);
-      const tx = await stakeContract.write.withdraw([Pid]);
-      await waitForTransactionReceipt(data, { hash: tx });
+      // Migrated: using withdraw from hook
+      await withdraw();
+      
       toast.success('Withdraw successful!');
-      setWithdrawLoading(false);
-      getUserData();
+      refreshData();
     } catch (error) {
-      setWithdrawLoading(false);
+      console.error('Withdraw failed:', error);
       toast.error('Transaction failed. Please try again.');
-      console.log(error, 'stake-error');
+    } finally {
+      setWithdrawLoading(false);
     }
-  }, [stakeContract, data, getUserData]);
+  }, [withdraw, refetchStaked, refetchWithdraw]);
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -167,13 +182,13 @@ const Withdraw = () => {
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
                 onClick={handleUnStake}
-                disabled={unstakeLoading || !amount}
+                disabled={unstakeLoading || !amount || isWaiting}
                 className={cn(
                   "btn-primary w-full flex items-center justify-center space-x-2",
-                  unstakeLoading && "opacity-70 cursor-not-allowed"
+                  (unstakeLoading || isWaiting) && "opacity-70 cursor-not-allowed"
                 )}
               >
-                {unstakeLoading ? (
+                {unstakeLoading || isWaiting ? (
                   <>
                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     <span>Processing...</span>
@@ -217,13 +232,13 @@ const Withdraw = () => {
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={handleWithdraw}
-            disabled={!isWithdrawable || withdrawLoading}
+            disabled={!isWithdrawable || withdrawLoading || isWaiting}
             className={cn(
               "btn-primary w-full flex items-center justify-center space-x-2",
-              (!isWithdrawable || withdrawLoading) && "opacity-70 cursor-not-allowed"
+              (!isWithdrawable || withdrawLoading || isWaiting) && "opacity-70 cursor-not-allowed"
             )}
           >
-            {withdrawLoading ? (
+            {withdrawLoading || isWaiting ? (
               <>
                 <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 <span>Processing...</span>

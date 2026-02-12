@@ -1,50 +1,41 @@
 'use client'
-import { motion } from 'framer-motion';
-import { useStakeContract } from "../../hooks/useContract";
-import useRewards from "../../hooks/useRewards";
-import { useCallback, useState } from "react";
-import { Pid } from "../../utils";
-import { useAccount, useWalletClient } from "wagmi";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
-import { waitForTransactionReceipt } from "viem/actions";
 import { toast } from "react-toastify";
+import { useCallback, useState } from "react";
+import { motion } from 'framer-motion';
+import { useAccount } from "wagmi";
+import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { FiGift, FiInfo, FiTrendingUp, FiClock, FiZap } from 'react-icons/fi';
-import { cn } from '../../utils/cn';
-import { Button } from '../../components/ui/Button';
-import { Card } from '../../components/ui/Card';
+
+import { cn } from '@/utils/cn';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { useRewardsWagmi } from "@/hooks/useRewards";
+import { useStakeContractWagmi } from "@/hooks/useStakeContract";
 
 const Claim = () => {
-  const stakeContract = useStakeContract();
-  const { address, isConnected } = useAccount();
-  const { rewardsData, canClaim, refresh } = useRewards();
+  // Migrated to Wagmi hooks
+  const { claim, isWaiting } = useStakeContractWagmi();
+  const { isConnected } = useAccount();
+  const { rewardsData, canClaim, refresh } = useRewardsWagmi();
   const [claimLoading, setClaimLoading] = useState(false);
-  const { data } = useWalletClient();
 
   const handleClaim = useCallback(async () => {
-    if (!stakeContract || !data) return;
+    if (!claim) return;
     
     try {
       setClaimLoading(true);
-      const tx = await stakeContract.write.claim([Pid]);
-      console.log(tx, '===tx===');
+      // Migrated: using claim from hook
+      await claim();
       
-      const res = await waitForTransactionReceipt(data, { hash: tx });
-      
-      if (res.status === 'success') {
-        toast.success('Claim successful!');
-        setClaimLoading(false);
-        refresh(); // 刷新数据
-        return;
-      }
-      toast.error('Claim failed!');
+      toast.success('Claim successful!');
+      refresh(); // 刷新数据
     } catch (error) {
-      setClaimLoading(false);
+      console.error('Claim failed:', error);
       toast.error('Transaction failed. Please try again.');
-      console.log(error, 'claim-error');
+    } finally {
+      setClaimLoading(false);
     }
-  }, [stakeContract, data, refresh]);
-
-
+  }, [claim, refresh]);
 
   return (
     <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -178,14 +169,14 @@ const Claim = () => {
               ) : (
                 <Button
                   onClick={handleClaim}
-                  disabled={claimLoading || !canClaim}
-                  loading={claimLoading}
+                  disabled={claimLoading || !canClaim || isWaiting}
+                  loading={claimLoading || isWaiting}
                   fullWidth
                   className="py-4 text-lg bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700"
                 >
                   <FiGift className="w-6 h-6" />
                   <span>
-                    {claimLoading ? 'Processing...' : canClaim ? 'Claim Rewards' : 'No Rewards'}
+                    {claimLoading || isWaiting ? 'Processing...' : canClaim ? 'Claim Rewards' : 'No Rewards'}
                   </span>
                 </Button>
               )}

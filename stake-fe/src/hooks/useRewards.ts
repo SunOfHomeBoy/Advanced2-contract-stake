@@ -1,161 +1,121 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useAccount } from 'wagmi';
-import { formatUnits } from 'viem';
-import { useStakeContract } from './useContract';
-import { Pid } from '../utils';
-import { addMetaNodeToMetaMask } from '../utils/metamask';
-import { retryWithDelay } from '../utils/retry';
+import { useReadContract, useAccount } from 'wagmi'
+import { formatUnits } from 'viem'
+import { contractConfig } from '../utils/migrationHelpers'
+import { Pid } from '../utils'
+import { addMetaNodeToMetaMask } from '../utils/metamask'
+import { useState, useEffect, useCallback } from 'react'
 
-export type RewardsData = {
-  pendingReward: string;
-  stakedAmount: string;
-  lastUpdate: number;
-};
+// Migrated to Wagmi: Replaces manual useRewards hook
+export const useRewards = () => {
+  const { address, isConnected } = useAccount()
 
-type UserData = [bigint, bigint, bigint]; // [stAmount, finishedMetaNode, pendingMetaNode]
-
-type PoolData = [string, bigint, bigint, bigint, bigint, bigint, bigint]; // [stTokenAddress, poolWeight, lastRewardBlock, accMetaNodePerST, stTokenAmount, minDepositAmount, unstakeLockedBlocks]
-
-const useRewards = () => {
-  const stakeContract = useStakeContract();
-  const { address, isConnected } = useAccount();
-  const [rewardsData, setRewardsData] = useState<RewardsData>({
-    pendingReward: '0',
-    stakedAmount: '0',
-    lastUpdate: 0
-  });
-  const [loading, setLoading] = useState(false);
-
-  const [poolData, setPoolData] = useState<Record<string, string>>({
-    poolWeight: '0',
-    lastRewardBlock: '0',
-    accMetaNodePerShare: '0'
-  });
-
-  const [metaNodeAddress, setMetaNodeAddress] = useState<string>('');
-
-  const fetchPoolData = useCallback(async () => {
-    if (!stakeContract || !address || !isConnected) return;
-
-    try {
-      const pool = await retryWithDelay(() => 
-        stakeContract.read.pool([Pid]) as Promise<PoolData>
-      );
-
-      console.log('poolInfo:::', pool);
-      
-      setPoolData({
-        poolWeight: formatUnits(pool[1] as bigint || BigInt(0), 18),
-        lastRewardBlock: formatUnits(pool[2] as bigint || BigInt(0), 18),
-        accMetaNodePerShare: formatUnits(pool[3] as bigint || BigInt(0), 18),
-        stTokenAmount: formatUnits(pool[4] as bigint || BigInt(0), 18),
-        minDepositAmount: formatUnits(pool[5] as bigint || BigInt(0), 18),
-        unstakeLockedBlocks: formatUnits(pool[6] as bigint || BigInt(0), 18),
-        stTokenAddress: pool[0] as string
-      });
-    } catch (error) {
-      console.error('Failed to fetch pool data:', error);
+  // 读取用户奖励数据
+  // Original: stakeContract.read.user([Pid, address])
+  const {
+    data: userDataRaw,
+    isLoading: userLoading,
+    isError: userError,
+    refetch: refetchUser
+  } = useReadContract({
+    ...contractConfig,
+    functionName: 'user',
+    args: [BigInt(Pid), address!],
+    query: {
+      enabled: isConnected && !!address,
+      refetchInterval: 60000 // 60秒自动刷新
     }
-  }, [stakeContract, address, isConnected]);
+  })
 
-  // 获取MetaNode代币地址
-  const fetchMetaNodeAddress = useCallback(async () => {
-    if (!stakeContract) return;
-
-    try {
-      const address = await retryWithDelay(() => 
-        stakeContract.read.MetaNode() as Promise<string>
-      );
-      setMetaNodeAddress(address as string);
-    } catch (error) {
-      console.error('Failed to fetch MetaNode address:', error);
+  // 读取质押余额
+  // Original: stakeContract.read.stakingBalance([Pid, address])
+  const {
+    data: stakingBalanceRaw,
+    isLoading: balanceLoading,
+    refetch: refetchBalance
+  } = useReadContract({
+    ...contractConfig,
+    functionName: 'stakingBalance',
+    args: [BigInt(Pid), address!],
+    query: {
+      enabled: isConnected && !!address,
     }
-  }, [stakeContract]);
+  })
 
-  const fetchRewardsData = useCallback(async () => {
-    if (!stakeContract || !address || !isConnected) return;
-
-    try {
-      setLoading(true);
-      
-      // 获取用户数据
-      const userData = await retryWithDelay(() => 
-        stakeContract.read.user([Pid, address]) as Promise<UserData>
-      );
-      const stakedAmount = await retryWithDelay(() => 
-        stakeContract.read.stakingBalance([Pid, address]) as Promise<bigint>
-      );
-
-      console.log('User data:', userData);
-      console.log('Staked amount:', stakedAmount);
-
-      setRewardsData({
-        pendingReward: formatUnits(userData[2] || BigInt(0), 18),
-        stakedAmount: formatUnits(stakedAmount as bigint || BigInt(0), 18),
-        lastUpdate: Date.now()
-      });
-    } catch (error) {
-      console.error('Failed to fetch rewards data:', error);
-      // 设置默认值
-      setRewardsData({
-        pendingReward: '0',
-        stakedAmount: '0',
-        lastUpdate: Date.now()
-      });
-    } finally {
-      setLoading(false);
+  // 读取池子数据
+  // Original: stakeContract.read.pool([Pid])
+  const {
+    data: poolDataRaw,
+    refetch: refetchPool
+  } = useReadContract({
+    ...contractConfig,
+    functionName: 'pool',
+    args: [BigInt(Pid)],
+    query: {
+      enabled: isConnected,
     }
-  }, [stakeContract, address, isConnected]);
+  })
 
-  // 初始加载
-  useEffect(() => {
-    if (isConnected && address) {
-      fetchRewardsData();
-      fetchPoolData();
-      fetchMetaNodeAddress();
+  // 读取 MetaNode 地址
+  // Original: stakeContract.read.MetaNode()
+  const {
+    data: metaNodeAddress
+  } = useReadContract({
+    ...contractConfig,
+    functionName: 'MetaNode',
+    query: {
+      enabled: isConnected,
+      staleTime: Infinity // Address unlikely to change
     }
-  }, [isConnected, address, fetchRewardsData, fetchPoolData, fetchMetaNodeAddress]);
+  })
 
-  // 定期刷新数据（每60秒）
-  useEffect(() => {
-    if (!isConnected || !address) return;
+  // 统一刷新方法
+  const refreshAll = useCallback(() => {
+    refetchUser()
+    refetchBalance()
+    refetchPool()
+  }, [refetchUser, refetchBalance, refetchPool])
 
-    const interval = setInterval(() => {
-      fetchRewardsData();
-    }, 60000); // 60秒
+  // Format Data
+  const rewardsData = {
+    pendingReward: userDataRaw ? formatUnits((userDataRaw as any)[2], 18) : '0',
+    stakedAmount: stakingBalanceRaw ? formatUnits(stakingBalanceRaw as bigint, 18) : '0',
+    lastUpdate: Date.now()
+  }
 
-    return () => clearInterval(interval);
-  }, [isConnected, address, fetchRewardsData]);
+  const poolData = {
+    poolWeight: poolDataRaw ? formatUnits((poolDataRaw as any)[1], 18) : '0',
+    lastRewardBlock: poolDataRaw ? formatUnits((poolDataRaw as any)[2], 18) : '0',
+    accMetaNodePerShare: poolDataRaw ? formatUnits((poolDataRaw as any)[3], 18) : '0',
+    stTokenAmount: poolDataRaw ? formatUnits((poolDataRaw as any)[4], 18) : '0',
+    minDepositAmount: poolDataRaw ? formatUnits((poolDataRaw as any)[5], 18) : '0',
+    unstakeLockedBlocks: poolDataRaw ? formatUnits((poolDataRaw as any)[6], 18) : '0',
+    stTokenAddress: poolDataRaw ? (poolDataRaw as any)[0] : ''
+  }
 
-  // 手动刷新
-  const refresh = useCallback(() => {
-    fetchRewardsData();
-  }, [fetchRewardsData]);
-
-  // 添加MetaNode代币到MetaMask
+  // Add MetaNode to Wallet
   const addMetaNodeToWallet = useCallback(async () => {
     if (!metaNodeAddress) {
-      console.error('MetaNode地址未获取到');
-      return false;
+      console.error('MetaNode地址未获取到')
+      return false
     }
-
     try {
-      return await addMetaNodeToMetaMask(metaNodeAddress);
+      return await addMetaNodeToMetaMask(metaNodeAddress as string)
     } catch (error) {
-      console.error('添加MetaNode到钱包失败:', error);
-      return false;
+      console.error('添加MetaNode到钱包失败:', error)
+      return false
     }
-  }, [metaNodeAddress]);
+  }, [metaNodeAddress])
 
   return {
     rewardsData,
-    loading,
+    loading: userLoading || balanceLoading,
     poolData,
-    metaNodeAddress,
-    refresh,
+    metaNodeAddress: metaNodeAddress as string,
+    refresh: refreshAll,
     addMetaNodeToWallet,
     canClaim: parseFloat(rewardsData.pendingReward) > 0
-  };
-};
+  }
+}
 
-export default useRewards; 
+// Export for backward compatibility if needed
+export const useRewardsWagmi = useRewards

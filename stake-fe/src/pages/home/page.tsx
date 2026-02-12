@@ -1,28 +1,28 @@
 'use client'
 import { motion } from 'framer-motion';
-import { useStakeContract } from "../../hooks/useContract";
-import useRewards from "../../hooks/useRewards";
-import { useCallback, useState } from "react";
-import { Pid } from "../../utils";
-import { useAccount, useWalletClient, useBalance } from "wagmi";
+import { useState } from "react";
+import { useAccount, useBalance } from "wagmi";
 import { parseUnits } from "viem";
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { toast } from "react-toastify";
-import { waitForTransactionReceipt } from "viem/actions";
 import { FiArrowDown, FiInfo, FiZap, FiTrendingUp, FiGift } from 'react-icons/fi';
-import { cn } from '../../utils/cn';
-import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
-import { Card } from '../../components/ui/Card';
+
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Button } from '@/components/ui/Button';
+import { useRewardsWagmi } from "@/hooks/useRewards";
+import { useStakeContractWagmi } from "@/hooks/useStakeContract";
 
 const Home = () => {
-  const stakeContract = useStakeContract();
+  // Migrated to Wagmi hooks
+  const { depositETH, claim, isWaiting } = useStakeContractWagmi();
   const { address, isConnected } = useAccount();
-  const { rewardsData, poolData, canClaim, refresh } = useRewards();
+  const { rewardsData, poolData, canClaim, refresh } = useRewardsWagmi();
+  
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [claimLoading, setClaimLoading] = useState(false);
-  const { data } = useWalletClient();
+  
   const { data: balance } = useBalance({
     address: address,
     query: {
@@ -33,56 +33,48 @@ const Home = () => {
   });
 
   const handleStake = async () => {
-    if (!stakeContract || !data) return;
+    if (!depositETH) return;
     if (!amount || parseFloat(amount) <= 0) {
       toast.error('Please enter a valid amount');
       return;
     }
 
-    if (parseFloat(amount) > parseFloat(balance!.formatted)) {
+    if (balance && parseFloat(amount) > parseFloat(balance.formatted)) {
       toast.error('Amount cannot be greater than current balance');
       return;
     }
 
     try {
       setLoading(true);
-      const tx = await stakeContract.write.depositETH([], { value: parseUnits(amount, 18) });
-      const res = await waitForTransactionReceipt(data, { hash: tx });
-      console.log({ res })
-      if (res.status === 'success') {
-        toast.success('Stake successful!');
-        setAmount('');
-        setLoading(false);
-        refresh(); // 刷新奖励数据
-        return
-      }
-      toast.error('Stake failed!')
+      // Migrated: using depositETH from hook which handles writing and waiting
+      await depositETH(parseUnits(amount, 18));
+      
+      toast.success('Stake successful!');
+      setAmount('');
+      refresh(); // 刷新奖励数据
     } catch (error) {
-      setLoading(false);
+      console.error('Stake failed:', error);
       toast.error('Transaction failed. Please try again.');
-      console.log(error, 'stake-error');
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleClaim = async () => {
-    if (!stakeContract || !data) return;
+    if (!claim) return;
     
     try {
       setClaimLoading(true);
-      const tx = await stakeContract.write.claim([Pid]);
-      const res = await waitForTransactionReceipt(data, { hash: tx });
+      // Migrated: using claim from hook
+      await claim();
       
-      if (res.status === 'success') {
-        toast.success('Claim successful!');
-        setClaimLoading(false);
-        refresh(); // 刷新奖励数据
-        return;
-      }
-      toast.error('Claim failed!');
+      toast.success('Claim successful!');
+      refresh(); // 刷新奖励数据
     } catch (error) {
-      setClaimLoading(false);
+      console.error('Claim failed:', error);
       toast.error('Transaction failed. Please try again.');
-      console.log(error, 'claim-error');
+    } finally {
+      setClaimLoading(false);
     }
   };
 
@@ -154,13 +146,13 @@ const Home = () => {
               ) : (
                 <Button
                   onClick={handleStake}
-                  disabled={loading || !amount}
-                  loading={loading}
+                  disabled={loading || !amount || isWaiting}
+                  loading={loading || isWaiting}
                   fullWidth
                   className="py-3 sm:py-5 text-lg sm:text-xl"
                 >
                   <FiArrowDown className="w-6 h-6 sm:w-7 sm:h-7" />
-                  <span>Stake ETH</span>
+                  <span>{isWaiting ? 'Confirming...' : 'Stake ETH'}</span>
                 </Button>
               )}
             </div>
@@ -211,13 +203,13 @@ const Home = () => {
               ) : (
                 <Button
                   onClick={handleClaim}
-                  disabled={claimLoading || !canClaim}
-                  loading={claimLoading}
+                  disabled={claimLoading || !canClaim || isWaiting}
+                  loading={claimLoading || isWaiting}
                   fullWidth
                   className="py-3 sm:py-5 text-lg sm:text-xl bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700"
                 >
                   <FiGift className="w-6 h-6 sm:w-7 sm:h-7" />
-                  <span>Claim Rewards</span>
+                  <span>{isWaiting ? 'Confirming...' : 'Claim Rewards'}</span>
                 </Button>
               )}
             </div>
