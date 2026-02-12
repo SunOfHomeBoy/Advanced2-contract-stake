@@ -22,9 +22,9 @@ export const useStakeContract = () => {
         txConfig.value = value
       }
       
+      setIsWaiting(true)
       const hash = await writeContractAsync(txConfig)
       
-      setIsWaiting(true)
       const receipt = await publicClient.waitForTransactionReceipt({ hash })
       setIsWaiting(false)
       
