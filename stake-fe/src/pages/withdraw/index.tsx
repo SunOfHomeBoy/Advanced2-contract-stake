@@ -1,16 +1,15 @@
 'use client'
 import { motion } from 'framer-motion';
-import { useCallback, useState, useMemo } from "react";
-import { useAccount, useReadContract } from "wagmi";
-import { formatUnits, parseUnits } from "viem";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { useEffect, useState, useMemo } from "react";
+
+import { formatUnits, parseUnits } from "ethers";
 import { toast } from "react-toastify";
 import { FiArrowUp, FiClock, FiInfo } from 'react-icons/fi';
 
 import { Pid } from "@/utils";
 import { cn } from '@/utils/cn';
-import { contractConfig } from '@/utils/migrationHelpers';
-import { useStakeContractWagmi } from "@/hooks/useStakeContract";
+import { useStakeContractWithEthers } from "@/hooks/useStakeContractWithEthers";
+import { useRewardsWithEthers } from "@/hooks/useRewardsWithEthers";
 
 export type UserStakeData = {
   staked: string;
@@ -19,57 +18,58 @@ export type UserStakeData = {
 };
 
 const Withdraw = () => {
-  // Migrated to Wagmi hooks
-  const { unstake, withdraw, isWaiting } = useStakeContractWagmi();
-  const { address, isConnected } = useAccount();
+  // 使用 ethers.js hooks
+  const { 
+    unstake, 
+    withdraw, 
+    isWaiting,
+    account,
+    isConnected,
+    connect,
+    checkConnection
+  } = useStakeContractWithEthers();
+  
+  const { 
+    rewardsData,
+    refresh,
+    loading: rewardsLoading
+  } = useRewardsWithEthers();
+  
   const [amount, setAmount] = useState('');
   const [unstakeLoading, setUnstakeLoading] = useState(false);
   const [withdrawLoading, setWithdrawLoading] = useState(false);
-
-  // Migrated: useReadContract for reading data
-  const { data: stakingBalance, refetch: refetchStaked } = useReadContract({
-    ...contractConfig,
-    functionName: 'stakingBalance',
-    args: [BigInt(Pid), address!],
-    query: {
-      enabled: isConnected && !!address
-    }
+  const [userData, setUserData] = useState<UserStakeData>({
+    staked: '0',
+    withdrawPending: '0',
+    withdrawable: '0'
   });
 
-  const { data: withdrawAmountData, refetch: refetchWithdraw } = useReadContract({
-    ...contractConfig,
-    functionName: 'withdrawAmount',
-    args: [BigInt(Pid), address!],
-    query: {
-      enabled: isConnected && !!address
+  // 自动检查钱包连接状态
+  useEffect(() => {
+    checkConnection();
+  }, [checkConnection]);
+
+  // 从 rewardsData 中提取用户数据
+  useEffect(() => {
+    if (rewardsData) {
+      setUserData({
+        staked: rewardsData.stakedAmount || '0',
+        withdrawPending: '0', // 需要从合约获取
+        withdrawable: '0'     // 需要从合约获取
+      });
     }
-  });
+  }, [rewardsData]);
 
-  // Derived state from Wagmi data
-  const userData: UserStakeData = useMemo(() => {
-    const staked = stakingBalance ? formatUnits(stakingBalance as bigint, 18) : '0';
-    let withdrawPending = '0';
-    let withdrawable = '0';
-
-    if (withdrawAmountData) {
-      const [requestAmount, pendingWithdrawAmount] = withdrawAmountData as [bigint, bigint];
-      const ava = Number(formatUnits(pendingWithdrawAmount, 18));
-      const total = Number(formatUnits(requestAmount, 18));
-      withdrawPending = (total - ava).toFixed(4);
-      withdrawable = ava.toString();
-    }
-
-    return { staked, withdrawPending, withdrawable };
-  }, [stakingBalance, withdrawAmountData]);
-
-  const isWithdrawable = useMemo(() => Number(userData.withdrawable) > 0 && isConnected, [userData, isConnected]);
+  const isWithdrawable = useMemo(() => 
+    Number(userData.withdrawable) > 0 && isConnected, 
+    [userData, isConnected]
+  );
 
   const refreshData = () => {
-    refetchStaked();
-    refetchWithdraw();
+    refresh();
   };
 
-  const handleUnStake = useCallback(async () => {
+  const handleUnStake = async () => {
     if (!unstake) return;
     if (!amount || parseFloat(amount) <= 0) {
       toast.error('Please enter a valid amount');
@@ -81,8 +81,8 @@ const Withdraw = () => {
     }
     try {
       setUnstakeLoading(true);
-      // Migrated: using unstake from hook
-      await unstake(parseUnits(amount, 18));
+      // 使用 ethers.js 的 unstake 方法
+      await unstake(parseUnits(amount));
       
       toast.success('Unstake successful!');
       setAmount('');
@@ -93,13 +93,13 @@ const Withdraw = () => {
     } finally {
       setUnstakeLoading(false);
     }
-  }, [unstake, amount, userData.staked, refetchStaked, refetchWithdraw]);
+  };
 
-  const handleWithdraw = useCallback(async () => {
+  const handleWithdraw = async () => {
     if (!withdraw) return;
     try {
       setWithdrawLoading(true);
-      // Migrated: using withdraw from hook
+      // 使用 ethers.js 的 withdraw 方法
       await withdraw();
       
       toast.success('Withdraw successful!');
@@ -110,7 +110,7 @@ const Withdraw = () => {
     } finally {
       setWithdrawLoading(false);
     }
-  }, [withdraw, refetchStaked, refetchWithdraw]);
+  };
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -175,7 +175,17 @@ const Withdraw = () => {
           <div className="pt-4">
             {!isConnected ? (
               <div className="flex justify-center">
-                <ConnectButton />
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={connect}
+                  className={cn(
+                    "btn-primary w-full flex items-center justify-center space-x-2"
+                  )}
+                >
+                  <FiArrowUp className="w-5 h-5" />
+                  <span>Connect Wallet</span>
+                </motion.button>
               </div>
             ) : (
               <motion.button

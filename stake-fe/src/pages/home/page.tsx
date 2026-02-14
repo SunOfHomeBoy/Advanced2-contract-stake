@@ -1,36 +1,66 @@
 'use client'
 import { motion } from 'framer-motion';
-import { useState } from "react";
-import { useAccount, useBalance } from "wagmi";
-import { parseUnits } from "viem";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { useState, useEffect } from "react";
+import { parseUnits, formatUnits } from "ethers";
 import { toast } from "react-toastify";
 import { FiArrowDown, FiInfo, FiZap, FiTrendingUp, FiGift } from 'react-icons/fi';
 
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { useRewardsWagmi } from "@/hooks/useRewards";
-import { useStakeContractWagmi } from "@/hooks/useStakeContract";
+import { useRewardsWithEthers } from "@/hooks/useRewardsWithEthers";
+import { useStakeContractWithEthers } from "@/hooks/useStakeContractWithEthers";
 
 const Home = () => {
-  // Migrated to Wagmi hooks
-  const { depositETH, claim, isWaiting } = useStakeContractWagmi();
-  const { address, isConnected } = useAccount();
-  const { rewardsData, poolData, canClaim, refresh } = useRewardsWagmi();
+  // 使用 ethers.js hooks
+  const { 
+    depositETH, 
+    claim, 
+    isWaiting,
+    account,
+    isConnected,
+    connect,
+    checkConnection
+  } = useStakeContractWithEthers();
+  
+  const { 
+    rewardsData, 
+    poolData, 
+    canClaim, 
+    refresh,
+    loading: rewardsLoading
+  } = useRewardsWithEthers();
   
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [claimLoading, setClaimLoading] = useState(false);
+  const [balance, setBalance] = useState<string>('0');
   
-  const { data: balance } = useBalance({
-    address: address,
-    query: {
-      enabled: isConnected,
-      refetchInterval: 10000,
-      refetchIntervalInBackground: false,
-    }
-  });
+  // 自动检查钱包连接状态
+  useEffect(() => {
+    checkConnection();
+  }, [checkConnection]);
+  
+  // 获取账户余额
+  useEffect(() => {
+    const fetchBalance = async () => {
+      if (isConnected && account && typeof window !== 'undefined' && window.ethereum) {
+        try {
+          const provider = new window.ethereum.constructor(window.ethereum);
+          const balanceWei = await provider.getBalance(account);
+          setBalance(formatUnits(balanceWei, 18));
+        } catch (error) {
+          console.error('获取余额失败:', error);
+        }
+      }
+    };
+    
+    fetchBalance();
+    
+    // 定期更新余额
+    const interval = setInterval(fetchBalance, 30000);
+    return () => clearInterval(interval);
+  }, [isConnected, account]);
 
   const handleStake = async () => {
     if (!depositETH) return;
@@ -39,19 +69,26 @@ const Home = () => {
       return;
     }
 
-    if (balance && parseFloat(amount) > parseFloat(balance.formatted)) {
+    if (parseFloat(amount) > parseFloat(balance)) {
       toast.error('Amount cannot be greater than current balance');
       return;
     }
 
     try {
       setLoading(true);
-      // Migrated: using depositETH from hook which handles writing and waiting
-      await depositETH(parseUnits(amount, 18));
+      // 使用 ethers.js 的 depositETH 方法
+      await depositETH(parseUnits(amount));
       
       toast.success('Stake successful!');
       setAmount('');
       refresh(); // 刷新奖励数据
+      
+      // 更新余额
+      if (account && typeof window !== 'undefined' && window.ethereum) {
+        const provider = new window.ethereum.constructor(window.ethereum);
+        const balanceWei = await provider.getBalance(account);
+        setBalance(formatUnits(balanceWei, 18));
+      }
     } catch (error) {
       console.error('Stake failed:', error);
       toast.error('Transaction failed. Please try again.');
@@ -65,7 +102,7 @@ const Home = () => {
     
     try {
       setClaimLoading(true);
-      // Migrated: using claim from hook
+      // 使用 ethers.js 的 claim 方法
       await claim();
       
       toast.success('Claim successful!');
@@ -130,7 +167,7 @@ const Home = () => {
                 onChange={(e) => setAmount(e.target.value)}
                 placeholder="0.0"
                 rightElement={<span className="text-gray-500">ETH</span>}
-                helperText={balance ? `Available: ${parseFloat(balance.formatted).toFixed(4)} ETH` : undefined}
+                helperText={`Available: ${parseFloat(balance).toFixed(4)} ETH`}
                 className="text-lg sm:text-xl py-3 sm:py-5"
               />
             </div>
@@ -139,9 +176,14 @@ const Home = () => {
             <div className="pt-4 sm:pt-8">
               {!isConnected ? (
                 <div className="flex justify-center">
-                  <div className="glow">
-                    <ConnectButton />
-                  </div>
+                  <Button
+                    onClick={connect}
+                    fullWidth
+                    className="py-3 sm:py-5 text-lg sm:text-xl"
+                  >
+                    <FiArrowDown className="w-6 h-6 sm:w-7 sm:h-7" />
+                    <span>Connect Wallet</span>
+                  </Button>
                 </div>
               ) : (
                 <Button
@@ -196,9 +238,14 @@ const Home = () => {
             <div className="pt-4 sm:pt-8">
               {!isConnected ? (
                 <div className="flex justify-center">
-                  <div className="glow">
-                    <ConnectButton />
-                  </div>
+                  <Button
+                    onClick={connect}
+                    fullWidth
+                    className="py-3 sm:py-5 text-lg sm:text-xl bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700"
+                  >
+                    <FiGift className="w-6 h-6 sm:w-7 sm:h-7" />
+                    <span>Connect Wallet</span>
+                  </Button>
                 </div>
               ) : (
                 <Button

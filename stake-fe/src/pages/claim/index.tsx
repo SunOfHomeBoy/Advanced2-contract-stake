@@ -1,23 +1,38 @@
 'use client'
 import { toast } from "react-toastify";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { motion } from 'framer-motion';
-import { useAccount } from "wagmi";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { FiGift, FiInfo, FiTrendingUp, FiClock, FiZap } from 'react-icons/fi';
 
 import { cn } from '@/utils/cn';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { useRewardsWagmi } from "@/hooks/useRewards";
-import { useStakeContractWagmi } from "@/hooks/useStakeContract";
+import { useRewardsWithEthers } from "@/hooks/useRewardsWithEthers";
+import { useStakeContractWithEthers } from "@/hooks/useStakeContractWithEthers";
 
 const Claim = () => {
-  // Migrated to Wagmi hooks
-  const { claim, isWaiting } = useStakeContractWagmi();
-  const { isConnected } = useAccount();
-  const { rewardsData, canClaim, refresh } = useRewardsWagmi();
+  // 使用 ethers.js hooks
+  const { 
+    claim, 
+    isWaiting,
+    isConnected,
+    connect,
+    checkConnection
+  } = useStakeContractWithEthers();
+  
+  const { 
+    rewardsData, 
+    canClaim, 
+    refresh,
+    loading: rewardsLoading
+  } = useRewardsWithEthers();
+  
   const [claimLoading, setClaimLoading] = useState(false);
+  
+  // 自动检查钱包连接状态
+  useEffect(() => {
+    checkConnection();
+  }, [checkConnection]);
 
   const handleClaim = useCallback(async () => {
     if (!claim) return;
@@ -162,9 +177,14 @@ const Claim = () => {
             <div className="pt-4">
               {!isConnected ? (
                 <div className="flex justify-center">
-                  <div className="glow">
-                    <ConnectButton />
-                  </div>
+                  <Button
+                    onClick={connect}
+                    fullWidth
+                    className="py-4 text-lg bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-700"
+                  >
+                    <FiGift className="w-6 h-6" />
+                    <span>Connect Wallet</span>
+                  </Button>
                 </div>
               ) : (
                 <Button
