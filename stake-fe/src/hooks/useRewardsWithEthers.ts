@@ -132,8 +132,8 @@ export const useRewardsWithEthers = () => {
       setRewardsData({
         pendingReward: formatUnits(userData[2], 18),
         stakedAmount: formatUnits(stakingBalance, 18),
-        pendingWithdrawAmount: formatUnits(withdrawInfo[1], 18),
-        withdrawableAmount: formatUnits(withdrawInfo[0] - withdrawInfo[1], 18),
+        pendingWithdrawAmount: formatUnits(withdrawInfo[0] - withdrawInfo[1], 18),
+        withdrawableAmount: formatUnits(withdrawInfo[1], 18),
         lastUpdate: Date.now()
       })
 
