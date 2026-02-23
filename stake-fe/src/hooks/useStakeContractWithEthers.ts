@@ -1,9 +1,16 @@
 import { useState } from 'react'
 import { toast } from 'react-toastify'
 import { 
+  // 创建可写的合约实例，用于执行写操作（如质押、解质押等）
   createWritableContract, 
+  // 连接钱包，获取 provider、signer 和账户信息
   connectWallet, 
-  checkWalletConnection 
+  // 检查当前钱包连接状态，返回连接状态和账户信息
+  checkWalletConnection,
+  // 创建钱包提供商实例，用于与区块链网络交互
+  createWalletProvider,
+  // 获取签名器（signer），用于签署交易
+  getSigner
 } from '../utils/ethers'
 import { Pid } from '../utils'
 
@@ -17,6 +24,7 @@ export const useStakeContractWithEthers = () => {
   const checkConnection = async () => {
     try {
       const connection = await checkWalletConnection()
+      /* account 是当前连接的钱包账户 */
       setAccount(connection.account)
       setIsConnected(connection.connected)
       return connection
@@ -58,14 +66,20 @@ export const useStakeContractWithEthers = () => {
 
       setIsWaiting(true)
       
-      // 重新检查连接以获取最新的签名器
-      const finalConnection = await checkConnection()
-      if (!finalConnection.connected || !account) {
+      // 获取签名器
+      if (typeof window === 'undefined' || !window.ethereum) {
+        throw new Error('MetaMask 未安装')
+      }
+      
+      const provider = createWalletProvider(window.ethereum)
+      const signer = await getSigner(provider)
+      
+      if (!signer || !account) {
         throw new Error('钱包未连接')
       }
 
       // 创建可写的合约实例
-      const writableContract = await createWritableContract(finalConnection.signer)
+      const writableContract = await createWritableContract(signer)
       
       // 准备交易参数
       const txOptions: any = {}

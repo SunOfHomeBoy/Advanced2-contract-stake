@@ -24,9 +24,9 @@ const Home = () => {
   } = useStakeContractWithEthers();
   
   const { 
-    rewardsData, 
-    poolData, 
-    canClaim, 
+    rewardsData, // 奖励数据，包含待领取奖励等信息
+    poolData, // 质押池数据，包含总质押量、用户质押量等信息
+    canClaim, // 是否可以领取奖励
     refresh,
     loading: rewardsLoading
   } = useRewardsWithEthers();
@@ -46,7 +46,9 @@ const Home = () => {
     const fetchBalance = async () => {
       if (isConnected && account && typeof window !== 'undefined' && window.ethereum) {
         try {
-          const provider = new window.ethereum.constructor(window.ethereum);
+          // 使用 ethers.js BrowserProvider 正确方式获取余额
+          const { BrowserProvider } = await import('ethers');
+          const provider = new BrowserProvider(window.ethereum);
           const balanceWei = await provider.getBalance(account);
           setBalance(formatUnits(balanceWei, 18));
         } catch (error) {
@@ -85,8 +87,10 @@ const Home = () => {
       
       // 更新余额
       if (account && typeof window !== 'undefined' && window.ethereum) {
-        const provider = new window.ethereum.constructor(window.ethereum);
+        const { BrowserProvider } = await import('ethers');
+        const provider = new BrowserProvider(window.ethereum);
         const balanceWei = await provider.getBalance(account);
+
         setBalance(formatUnits(balanceWei, 18));
       }
     } catch (error) {
@@ -104,7 +108,6 @@ const Home = () => {
       setClaimLoading(true);
       // 使用 ethers.js 的 claim 方法
       await claim();
-      
       toast.success('Claim successful!');
       refresh(); // 刷新奖励数据
     } catch (error) {

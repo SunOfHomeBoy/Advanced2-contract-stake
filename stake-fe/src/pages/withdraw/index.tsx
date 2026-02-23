@@ -11,9 +11,13 @@ import { cn } from '@/utils/cn';
 import { useStakeContractWithEthers } from "@/hooks/useStakeContractWithEthers";
 import { useRewardsWithEthers } from "@/hooks/useRewardsWithEthers";
 
+// 定义用户质押数据类型
 export type UserStakeData = {
+  // 用户已质押的ETH数量
   staked: string;
+  // 处于提取冷却期的ETH数量
   withdrawPending: string;
+  // 可立即提取的ETH数量
   withdrawable: string;
 };
 
@@ -39,8 +43,11 @@ const Withdraw = () => {
   const [unstakeLoading, setUnstakeLoading] = useState(false);
   const [withdrawLoading, setWithdrawLoading] = useState(false);
   const [userData, setUserData] = useState<UserStakeData>({
+    // 用户质押的ETH数量
     staked: '0',
+    // 待提取的ETH数量（处于冷却期）
     withdrawPending: '0',
+    // 可立即提取的ETH数量
     withdrawable: '0'
   });
 
@@ -54,8 +61,8 @@ const Withdraw = () => {
     if (rewardsData) {
       setUserData({
         staked: rewardsData.stakedAmount || '0',
-        withdrawPending: '0', // 需要从合约获取
-        withdrawable: '0'     // 需要从合约获取
+        withdrawPending: rewardsData.pendingWithdrawAmount || '0',
+        withdrawable: rewardsData.withdrawableAmount || '0'
       });
     }
   }, [rewardsData]);
@@ -82,6 +89,8 @@ const Withdraw = () => {
     try {
       setUnstakeLoading(true);
       // 使用 ethers.js 的 unstake 方法
+      // parseUnits 将用户输入的字符串金额转换为区块链可识别的 BigNumber 格式
+      // 第二个参数表示小数位数，ETH 通常使用 18 位小数. 默认18
       await unstake(parseUnits(amount));
       
       toast.success('Unstake successful!');
