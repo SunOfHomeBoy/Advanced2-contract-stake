@@ -1,16 +1,19 @@
 'use client'
 import { motion } from 'framer-motion';
-import { useCallback, useState, useMemo } from "react";
-import { useAccount, useReadContract } from "wagmi";
+import { useCallback, useState, useMemo, useEffect } from "react";
+import { useAccount } from "wagmi";
 import { formatUnits, parseUnits } from "viem";
+import { Contract } from 'ethers';
 import { ConnectButton } from "@rainbow-me/rainbowkit";
 import { toast } from "react-toastify";
 import { FiArrowUp, FiClock, FiInfo } from 'react-icons/fi';
 
 import { Pid } from "@/utils";
 import { cn } from '@/utils/cn';
-import { contractConfig } from '@/utils/migrationHelpers';
-import { useStakeContractWagmi } from "@/hooks/useStakeContract";
+import { stakeAbi } from '@/assets/abis/stake';
+import { StakeContractAddress } from '@/utils/env';
+import { useEthersProvider } from '@/utils/ethersAdapter';
+import { useStakeContractEthers } from "@/hooks/useStakeContractEthers";
 
 export type UserStakeData = {
   staked: string;
@@ -19,55 +22,70 @@ export type UserStakeData = {
 };
 
 const Withdraw = () => {
-  // Migrated to Wagmi hooks
-  const { unstake, withdraw, isWaiting } = useStakeContractWagmi();
+  // Using Ethers hooks via Wagmi adapter
+  const { unstake, withdraw, isWaiting, getStakingBalance } = useStakeContractEthers();
+  const provider = useEthersProvider();
   const { address, isConnected } = useAccount();
   const [amount, setAmount] = useState('');
   const [unstakeLoading, setUnstakeLoading] = useState(false);
   const [withdrawLoading, setWithdrawLoading] = useState(false);
-
-  // Migrated: useReadContract for reading data
-  const { data: stakingBalance, refetch: refetchStaked } = useReadContract({
-    ...contractConfig,
-    functionName: 'stakingBalance',
-    args: [BigInt(Pid), address!],
-    query: {
-      enabled: isConnected && !!address
+  
+  // Local state for staking data (fetched via ethers)
+  const [stakingBalance, setStakingBalance] = useState<bigint>(0n)
+  const [withdrawAmountData, setWithdrawAmountData] = useState<[bigint, bigint] | null>(null)
+  
+  // Fetch staking balance using ethers
+  const fetchStakingBalance = useCallback(async () => {
+    if (!address || !isConnected || !getStakingBalance) return
+    try {
+      const balance = await getStakingBalance(address)
+      setStakingBalance(balance as bigint)
+    } catch (error) {
+      console.error('Error fetching staking balance:', error)
     }
-  });
-
-  const { data: withdrawAmountData, refetch: refetchWithdraw } = useReadContract({
-    ...contractConfig,
-    functionName: 'withdrawAmount',
-    args: [BigInt(Pid), address!],
-    query: {
-      enabled: isConnected && !!address
+  }, [address, isConnected, getStakingBalance])
+  
+  // Fetch withdraw amount using ethers contract directly
+  const fetchWithdrawAmount = useCallback(async () => {
+    if (!address || !isConnected || !provider) return
+    try {
+      const contract = new Contract(StakeContractAddress, stakeAbi, provider)
+      const result = await contract.withdrawAmount(BigInt(Pid), address)
+      setWithdrawAmountData([result[0] as bigint, result[1] as bigint])
+    } catch (error) {
+      console.error('Error fetching withdraw amount:', error)
     }
-  });
+  }, [address, isConnected, provider])
+  
+  // Initial fetch and refresh on address change
+  useEffect(() => {
+    fetchStakingBalance()
+    fetchWithdrawAmount()
+  }, [fetchStakingBalance, fetchWithdrawAmount])
 
-  // Derived state from Wagmi data
+  // Derived state from fetched data
   const userData: UserStakeData = useMemo(() => {
-    const staked = stakingBalance ? formatUnits(stakingBalance as bigint, 18) : '0';
-    let withdrawPending = '0';
-    let withdrawable = '0';
+    const staked = formatUnits(stakingBalance, 18)
+    let withdrawPending = '0'
+    let withdrawable = '0'
 
     if (withdrawAmountData) {
-      const [requestAmount, pendingWithdrawAmount] = withdrawAmountData as [bigint, bigint];
-      const ava = Number(formatUnits(pendingWithdrawAmount, 18));
-      const total = Number(formatUnits(requestAmount, 18));
-      withdrawPending = (total - ava).toFixed(4);
-      withdrawable = ava.toString();
+      const [requestAmount, pendingWithdrawAmount] = withdrawAmountData
+      const ava = Number(formatUnits(pendingWithdrawAmount, 18))
+      const total = Number(formatUnits(requestAmount, 18))
+      withdrawPending = (total - ava).toFixed(4)
+      withdrawable = ava.toString()
     }
 
-    return { staked, withdrawPending, withdrawable };
-  }, [stakingBalance, withdrawAmountData]);
+    return { staked, withdrawPending, withdrawable }
+  }, [stakingBalance, withdrawAmountData])
 
   const isWithdrawable = useMemo(() => Number(userData.withdrawable) > 0 && isConnected, [userData, isConnected]);
 
-  const refreshData = () => {
-    refetchStaked();
-    refetchWithdraw();
-  };
+  const refreshData = useCallback(() => {
+    fetchStakingBalance()
+    fetchWithdrawAmount()
+  }, [fetchStakingBalance, fetchWithdrawAmount])
 
   const handleUnStake = useCallback(async () => {
     if (!unstake) return;
@@ -91,9 +109,9 @@ const Withdraw = () => {
       console.error('Unstake failed:', error);
       toast.error('Transaction failed. Please try again.');
     } finally {
-      setUnstakeLoading(false);
+      setUnstakeLoading(false)
     }
-  }, [unstake, amount, userData.staked, refetchStaked, refetchWithdraw]);
+  }, [unstake, amount, userData.staked, refreshData])
 
   const handleWithdraw = useCallback(async () => {
     if (!withdraw) return;
@@ -108,9 +126,9 @@ const Withdraw = () => {
       console.error('Withdraw failed:', error);
       toast.error('Transaction failed. Please try again.');
     } finally {
-      setWithdrawLoading(false);
+      setWithdrawLoading(false)
     }
-  }, [withdraw, refetchStaked, refetchWithdraw]);
+  }, [withdraw, refreshData])
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;

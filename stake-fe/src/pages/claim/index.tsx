@@ -9,14 +9,14 @@ import { FiGift, FiInfo, FiTrendingUp, FiClock, FiZap } from 'react-icons/fi';
 import { cn } from '@/utils/cn';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
-import { useRewardsWagmi } from "@/hooks/useRewards";
-import { useStakeContractWagmi } from "@/hooks/useStakeContract";
+import { useRewardsWithEthers } from "@/hooks/useRewardsWithEthers";
+import { useStakeContractEthers } from "@/hooks/useStakeContractEthers";
 
 const Claim = () => {
-  // Migrated to Wagmi hooks
-  const { claim, isWaiting } = useStakeContractWagmi();
+  // Using Ethers hooks via Wagmi adapter
+  const { claim, isWaiting } = useStakeContractEthers();
   const { isConnected } = useAccount();
-  const { rewardsData, canClaim, refresh } = useRewardsWagmi();
+  const { rewardsData, canClaim, refresh } = useRewardsWithEthers();
   const [claimLoading, setClaimLoading] = useState(false);
 
   const handleClaim = useCallback(async () => {
