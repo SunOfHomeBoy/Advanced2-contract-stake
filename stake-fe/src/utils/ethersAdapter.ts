@@ -1,4 +1,4 @@
-import { BrowserProvider, JsonRpcSigner } from 'ethers'
+import { BrowserProvider, FallbackProvider, JsonRpcProvider, JsonRpcSigner } from 'ethers'
 import { useMemo } from 'react'
 import type { Account, Chain, Client, Transport } from 'viem'
 import { type Config, useClient, useConnectorClient } from 'wagmi'
@@ -16,27 +16,16 @@ export function clientToProvider(client: Client<Transport, Chain>) {
   }
   
   if (transport.type === 'fallback') {
+    // 使用 JsonRpcProvider 创建多个 provider 实例
     const providers = (transport.transports as ReturnType<Transport>[]).map(
-      ({ value }) => new BrowserProvider(value?.url, network),
+      ({ value }) => new JsonRpcProvider(value?.url, network),
     )
+    // 单个 provider 直接返回，多个则使用 FallbackProvider
     if (providers.length === 1) return providers[0]
-    return new BrowserProvider(
-      {
-        send: async (method: string, params: any[]) => {
-          for (const provider of providers) {
-            try {
-              return await provider.send(method, params)
-            } catch (error) {
-              continue
-            }
-          }
-          throw new Error('All fallback providers failed')
-        },
-      },
-      network,
-    )
+    return new FallbackProvider(providers)
   }
   
+  // 非 fallback 场景使用 BrowserProvider
   return new BrowserProvider(transport.url, network)
 }
 
