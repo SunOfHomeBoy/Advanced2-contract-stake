@@ -31,7 +31,7 @@ const Withdraw = () => {
   const [withdrawLoading, setWithdrawLoading] = useState(false);
   
   // Local state for staking data (fetched via ethers)
-  const [stakingBalance, setStakingBalance] = useState<bigint>(0n)
+  const [stakingBalance, setStakingBalance] = useState<string>('0')
   const [withdrawAmountData, setWithdrawAmountData] = useState<[bigint, bigint] | null>(null)
   
   // Fetch staking balance using ethers
@@ -39,7 +39,7 @@ const Withdraw = () => {
     if (!address || !isConnected || !getStakingBalance) return
     try {
       const balance = await getStakingBalance(address)
-      setStakingBalance(balance as bigint)
+      setStakingBalance(balance as string)
     } catch (error) {
       console.error('Error fetching staking balance:', error)
     }
@@ -65,7 +65,7 @@ const Withdraw = () => {
 
   // Derived state from fetched data
   const userData: UserStakeData = useMemo(() => {
-    const staked = formatUnits(stakingBalance, 18)
+    const staked = stakingBalance // Already formatted by getStakingBalance
     let withdrawPending = '0'
     let withdrawable = '0'
 

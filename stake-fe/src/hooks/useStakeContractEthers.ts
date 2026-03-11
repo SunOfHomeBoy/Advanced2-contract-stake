@@ -3,6 +3,7 @@ import { useMemo } from 'react'
 import { useEthersSigner, useEthersProvider } from '../utils/ethersAdapter'
 import { stakeAbi } from '../assets/abis/stake'
 import { StakeContractAddress } from '../utils/env'
+import { formatUnits } from 'viem'
 
 /**
  * 使用 ethers.js 方式操作质押合约
@@ -74,22 +75,28 @@ export const useStakeContractEthers = () => {
     }
   }
   
-  // 读取用户数据（只读）
+  // 读取用户数据（只读，已进行单位转换）
   const getUserData = async (address: string) => {
     if (!readContract) throw new Error('Contract not initialized')
     try {
-      return await readContract.user(BigInt(0), address)
+      const userData = await readContract.user(BigInt(0), address)
+      return {
+        stAmount: formatUnits(userData[0], 18),
+        finishedMetaNode: formatUnits(userData[1], 18),
+        pendingMetaNode: formatUnits(userData[2], 18)
+      }
     } catch (error) {
       console.error('Error in getUserData:', error)
       throw error
     }
   }
   
-  // 读取质押余额（只读）
+  // 读取质押余额（只读，已进行单位转换）
   const getStakingBalance = async (address: string) => {
     if (!readContract) throw new Error('Contract not initialized')
     try {
-      return await readContract.stakingBalance(BigInt(0), address)
+      const balance = await readContract.stakingBalance(BigInt(0), address)
+      return formatUnits(balance, 18)
     } catch (error) {
       console.error('Error in getStakingBalance:', error)
       throw error

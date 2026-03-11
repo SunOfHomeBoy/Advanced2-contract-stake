@@ -25,8 +25,13 @@ export function clientToProvider(client: Client<Transport, Chain>) {
     return new FallbackProvider(providers)
   }
   
-  // 非 fallback 场景使用 BrowserProvider
-  return new BrowserProvider(transport.url, network)
+  // HTTP RPC 场景（如 Infura）使用 JsonRpcProvider
+  if (transport.type === 'http' && transport.url) {
+    return new JsonRpcProvider(transport.url, network)
+  }
+  
+  // 其他场景（理论上不会走到这里，因为 wagmi 会处理）
+  throw new Error(`Unsupported transport type for read-only provider: ${transport.type}`)
 }
 
 /**
@@ -49,8 +54,22 @@ export function clientToSigner(client: Client<Transport, Chain, Account>) {
     name: chain.name,
     ensAddress: chain.contracts?.ensRegistry?.address,
   }
-  const provider = new BrowserProvider(transport, network)
-  const signer = new JsonRpcSigner(provider, account.address)
+  
+  // Connector client 已经包含了钱包的 provider
+  // transport.request 方法可以用来与钱包通信
+  // 提取 Provider 请求方法的类型定义，提升代码可读性与复用性
+  type EthersProviderRequest = (args: {
+    method: string
+    params?: any[] | Record<string, any> | undefined
+  }) => Promise<any>
+
+  // 创建符合 ethers.js BrowserProvider 要求的 provider 对象
+  const provider: { request: EthersProviderRequest } = {
+    request: ({ method, params }) => transport.request({ method, params }),
+  }
+  
+  const ethersProvider = new BrowserProvider(provider, network)
+  const signer = new JsonRpcSigner(ethersProvider, account.address)
   return signer
 }
 

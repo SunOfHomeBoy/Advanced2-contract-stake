@@ -6,6 +6,7 @@ import { stakeAbi } from '../assets/abis/stake'
 import { StakeContractAddress } from '../utils/env'
 import { Pid } from '../utils'
 import { addMetaNodeToMetaMask } from '../utils/metamask'
+import { formatUnits } from 'viem'
 
 /**
  * 使用 ethers.js 方式读取奖励数据
@@ -14,7 +15,7 @@ import { addMetaNodeToMetaMask } from '../utils/metamask'
 export const useRewardsWithEthers = () => {
   const { address, isConnected } = useAccount()
   const provider = useEthersProvider()
-  
+
   // 本地状态管理
   const [userData, setUserData] = useState<any>(null)
   const [stakingBalance, setStakingBalance] = useState<bigint>(0n)
@@ -26,13 +27,13 @@ export const useRewardsWithEthers = () => {
   // 读取合约数据的通用方法
   const fetchContractData = useCallback(async () => {
     if (!provider || !isConnected || !address) return
-    
+
     setLoading(true)
     setError(null)
-    
+
     try {
       const contract = new Contract(StakeContractAddress, stakeAbi, provider)
-      
+
       // 并行读取所有数据
       const [userResult, balanceResult, poolResult, metaNodeResult] = await Promise.all([
         contract.user(BigInt(Pid), address).catch(() => null),
@@ -40,7 +41,7 @@ export const useRewardsWithEthers = () => {
         contract.pool(BigInt(Pid)).catch(() => null),
         contract.MetaNode().catch(() => null)
       ])
-      
+
       setUserData(userResult)
       setStakingBalance(balanceResult as bigint)
       setPoolData(poolResult)
@@ -61,7 +62,7 @@ export const useRewardsWithEthers = () => {
   // 定时刷新（60 秒）
   useEffect(() => {
     if (!isConnected) return
-    
+
     const interval = setInterval(fetchContractData, 60000)
     return () => clearInterval(interval)
   }, [isConnected, fetchContractData])
@@ -71,21 +72,21 @@ export const useRewardsWithEthers = () => {
     return fetchContractData()
   }, [fetchContractData])
 
-  // 格式化数据
+  // 格式化数据（进行单位转换：wei -> ether）
   const rewardsData = {
-    pendingReward: userData ? ((userData as any)[2] as bigint).toString() : '0',
-    stakedAmount: stakingBalance ? stakingBalance.toString() : '0',
+    pendingReward: userData ? formatUnits((userData as any)[2], 18) : '0',
+    stakedAmount: stakingBalance ? formatUnits(stakingBalance, 18) : '0',
     lastUpdate: Date.now()
   }
 
   const poolDataFormatted = {
-    poolWeight: poolData ? (poolData[1] as bigint).toString() : '0',
-    lastRewardBlock: poolData ? (poolData[2] as bigint).toString() : '0',
-    accMetaNodePerShare: poolData ? (poolData[3] as bigint).toString() : '0',
-    stTokenAmount: poolData ? (poolData[4] as bigint).toString() : '0',
-    minDepositAmount: poolData ? (poolData[5] as bigint).toString() : '0',
-    unstakeLockedBlocks: poolData ? (poolData[6] as bigint).toString() : '0',
-    stTokenAddress: poolData ? poolData[0] : ''
+    poolWeight: poolData ? formatUnits((poolData as any)[1], 18) : '0',
+    lastRewardBlock: poolData ? formatUnits((poolData as any)[2], 18) : '0',
+    accMetaNodePerShare: poolData ? formatUnits((poolData as any)[3], 18) : '0',
+    stTokenAmount: poolData ? formatUnits((poolData as any)[4], 18) : '0',
+    minDepositAmount: poolData ? formatUnits((poolData as any)[5], 18) : '0',
+    unstakeLockedBlocks: poolData ? formatUnits((poolData as any)[6], 18) : '0',
+    stTokenAddress: poolData ? (poolData as any)[0] : ''
   }
 
   // 添加 MetaNode 到钱包
@@ -94,7 +95,7 @@ export const useRewardsWithEthers = () => {
       console.error('MetaNode address not available')
       return false
     }
-    
+
     try {
       return await addMetaNodeToMetaMask(metaNodeAddress)
     } catch (err: any) {
