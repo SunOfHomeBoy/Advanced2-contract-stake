@@ -41,7 +41,36 @@ export const useRewardsWithEthers = () => {
         contract.pool(BigInt(Pid)).catch(() => null),
         contract.MetaNode().catch(() => null)
       ])
-
+        
+      console.log('===== 合约原始数据 =====')
+      console.log('用户数据 (user):', userResult ? {
+        stAmount: userResult[0]?.toString(),
+        finishedMetaNode: userResult[1]?.toString(),
+        pendingMetaNode: userResult[2]?.toString()
+      } : 'null')
+        
+      console.log('质押余额:', balanceResult?.toString())
+      console.log('池子数据 (pool):', poolResult ? {
+        stTokenAmount: poolResult[4]?.toString(),
+        accMetaNodePerST: poolResult[3]?.toString(),
+        lastRewardBlock: poolResult[2]?.toString(),
+        poolWeight: poolResult[1]?.toString()
+      } : 'null')
+            
+      // 计算预期奖励
+      if (userResult && poolResult) {
+        const stAmount = BigInt(userResult[0])
+        const accMetaNodePerST = BigInt(poolResult[3])
+        const finishedMetaNode = BigInt(userResult[1])
+        const expectedReward = (stAmount * accMetaNodePerST) / BigInt(1e18) - finishedMetaNode
+        console.log('预期奖励计算:', {
+          stAmount_ether: (Number(stAmount) / 1e18).toFixed(4),
+          accMetaNodePerST: accMetaNodePerST.toString(),
+          calculated: expectedReward.toString(),
+          formatted: (Number(expectedReward) / 1e18).toFixed(4)
+        })
+      }
+        
       setUserData(userResult)
       setStakingBalance(balanceResult as bigint)
       setPoolData(poolResult)
