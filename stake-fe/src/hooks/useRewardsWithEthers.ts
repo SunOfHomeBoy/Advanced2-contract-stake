@@ -1,6 +1,6 @@
 import { Contract } from 'ethers'
 import { useState, useEffect, useCallback } from 'react'
-import { useAccount } from 'wagmi'
+import { useAccount } from './useAccount'
 import { useEthersProvider } from '../utils/ethersAdapter'
 import { stakeAbi } from '../assets/abis/stake'
 import { StakeContractAddress } from '../utils/env'

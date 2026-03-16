@@ -2,8 +2,8 @@
 import { toast } from "react-toastify";
 import { useCallback, useState } from "react";
 import { motion } from 'framer-motion';
-import { useAccount } from "wagmi";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { useAccount } from "@/hooks/useAccount";
+import { ConnectButton } from "@li-shi-chen/metanode-wallet-sdk";
 import { FiGift, FiInfo, FiTrendingUp, FiClock, FiZap } from 'react-icons/fi';
 
 import { cn } from '@/utils/cn';

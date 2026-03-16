@@ -1,10 +1,10 @@
 'use client'
 import { motion } from 'framer-motion';
 import { useCallback, useState, useMemo, useEffect } from "react";
-import { useAccount } from "wagmi";
+import { useAccount } from "@/hooks/useAccount";
 import { formatUnits, parseUnits } from "viem";
 import { Contract } from 'ethers';
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { ConnectButton } from "@li-shi-chen/metanode-wallet-sdk";
 import { toast } from "react-toastify";
 import { FiArrowUp, FiClock, FiInfo } from 'react-icons/fi';
 

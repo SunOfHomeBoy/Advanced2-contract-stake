@@ -1,9 +1,10 @@
-import { useReadContract, useAccount } from 'wagmi'
+import { useCallback } from 'react'
 import { formatUnits } from 'viem'
+import { useReadContract } from 'wagmi'
 import { contractConfig } from '../utils/migrationHelpers'
 import { Pid } from '../utils'
 import { addMetaNodeToMetaMask } from '../utils/metamask'
-import { useState, useEffect, useCallback } from 'react'
+import { useAccount } from './useAccount'
 
 // Migrated to Wagmi: Replaces manual useRewards hook
 export const useRewards = () => {

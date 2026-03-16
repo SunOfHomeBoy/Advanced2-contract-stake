@@ -1,9 +1,9 @@
 'use client'
 import { motion } from 'framer-motion';
 import { useState } from "react";
-import { useAccount, useBalance } from "wagmi";
+import { useAccount } from "@/hooks/useAccount";
 import { parseUnits } from "viem";
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { ConnectButton } from "@li-shi-chen/metanode-wallet-sdk";
 import { toast } from "react-toastify";
 import { FiArrowDown, FiInfo, FiZap, FiTrendingUp, FiGift } from 'react-icons/fi';
 
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { useRewardsWithEthers } from "@/hooks/useRewardsWithEthers";
 import { useStakeContractEthers } from "@/hooks/useStakeContractEthers";
+import { useBalance } from "@/hooks/useBalance";
 
 const Home = () => {
   // Using Ethers hooks via Wagmi adapter

@@ -1,6 +1,6 @@
 'use client'
 import { motion } from 'framer-motion';
-import { ConnectButton } from "@rainbow-me/rainbowkit";
+import { ConnectButton } from "@li-shi-chen/metanode-wallet-sdk";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FiMenu, FiZap } from 'react-icons/fi';
