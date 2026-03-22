@@ -45,8 +45,13 @@ export function useBalance({
       setIsLoading(true);
       setIsError(false);
 
+      // 确保地址格式正确（移除重复的 0x 前缀）
+      const normalizedAddress = address.startsWith('0x') 
+        ? (address.length === 42 ? address : `0x${address.slice(2)}`)
+        : `0x${address}`;
+
       // 使用 ethers provider 获取余额
-      const balanceWei = await provider.getBalance(address);
+      const balanceWei = await provider.getBalance(normalizedAddress);
       
       setBalance({
         value: BigInt(balanceWei.toString()),

@@ -1,7 +1,7 @@
 import '../styles/globals.css';
 import type { AppProps } from 'next/app';
 import { ThemeProvider } from '@mui/material/styles';
-import { WalletProvider } from '@li-shi-chen/metanode-wallet-sdk';
+import { WalletProviderSSR } from '@li-shi-chen/metanode-wallet-sdk';
 import { chains, wallets } from '../utils/walletConfig';
 import theme from '../utils/theme';
 import { ToastContainer } from 'react-toastify';
@@ -21,7 +21,16 @@ function MyApp({ Component, pageProps }: AppProps) {
         <link href="/favicon.ico" rel="icon" />
       </Head>
       <ThemeProvider theme={theme}>
-        <WalletProvider chains={chains} wallets={wallets} autoConnect={true}>
+        <WalletProviderSSR 
+          chains={chains} 
+          wallets={wallets} 
+          autoConnect={true}
+          fallback={
+            <div className="flex items-center justify-center min-h-screen bg-gray-900">
+              <div className="text-white text-xl animate-pulse">Loading wallet...</div>
+            </div>
+          }
+        >
           <ToastContainer
             position="top-right"
             autoClose={3000}
@@ -38,7 +47,7 @@ function MyApp({ Component, pageProps }: AppProps) {
             progressClassName="custom-toast-progress"
           />
           <Layout><Component {...pageProps} /></Layout>
-        </WalletProvider>
+        </WalletProviderSSR>
       </ThemeProvider>
     </>
 
